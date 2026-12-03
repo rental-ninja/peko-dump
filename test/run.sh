@@ -3,10 +3,19 @@
 # docker run --rm -v "$PWD:/peko:ro" ubuntu:24.04 bash /peko/test/run.sh
 set -uo pipefail
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null && apt-get install -y -qq jq pigz age >/dev/null || exit 9
+apt-get update -qq >/dev/null && apt-get install -y -qq jq pigz curl ca-certificates >/dev/null || exit 9
+# age 1.3.2, as on the backup server: the post-quantum keys need 1.3 or newer, which Ubuntu does not ship.
+case $(uname -m) in
+    x86_64) arch=amd64 sum=cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10 ;;
+    aarch64) arch=arm64 sum=6b8dc4333c53a5a57c9e5834e3a48f92605d7154014cd07269ff3327db5d37f4 ;;
+    *) exit 9 ;;
+esac
+curl -fsSL "https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-linux-$arch.tar.gz" -o /tmp/age.tar.gz || exit 9
+echo "$sum  /tmp/age.tar.gz" | sha256sum -c --quiet || exit 9
+tar -xzf /tmp/age.tar.gz -C /tmp && install -m 755 /tmp/age/age /tmp/age/age-keygen /usr/local/bin/ || exit 9
 export PATH=/peko/test/fake:$PATH MYSQLSH=/peko/test/fake/mysqlsh WORK_DIR=/tmp/work DB_USER=u DB_PASSWORD=p DESTINATIONS='r2:b'
 printf '[mysql]\ndatabase = ninja\nthreads = 1\nchunksize = 1\n' >/tmp/p.cnf
-age-keygen -o /tmp/id.txt 2>/dev/null; R=$(age-keygen -y /tmp/id.txt)
+age-keygen -pq -o /tmp/id.txt 2>/dev/null; R=$(age-keygen -y /tmp/id.txt)
 mkdir -p /buckets/b/backups/daily
 for d in 300 200 100; do f=/buckets/b/backups/daily/ninja.$(date -u -d "$d days ago" +%y%m%d%H%M).tar.gz; echo old >"$f"; touch -d "$d days ago" "$f"; done
 f=/buckets/b/backups/daily/ninja.$(date -u -d '150 days ago' +%y%m%d%H%M).tar.gz.age; echo old >"$f"; touch -d '150 days ago' "$f"
