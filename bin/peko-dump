@@ -76,6 +76,7 @@ fi
 for recipient in ${RECIPIENTS[@]+"${RECIPIENTS[@]}"}; do
     if [[ ! "$recipient" =~ ^age1(pq1)?[02-9ac-hj-np-z]+$ ]] || ! age -r "$recipient" </dev/null >/dev/null 2>&1; then
         echo "--recipient takes an age public key (age1…), not ${recipient:0:12}…" >&2
+        [[ "$recipient" != age1pq1* ]] || echo "Post-quantum keys need age 1.3 or newer; this is $(age --version)" >&2
         exit 1
     fi
 done
